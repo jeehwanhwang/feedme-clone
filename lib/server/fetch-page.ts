@@ -70,9 +70,13 @@ async function readLimited(res: http.IncomingMessage): Promise<string> {
     chunks.push(chunk as Buffer);
   }
   const buffer = Buffer.concat(chunks);
-  const charset = /charset=["']?([\w-]+)/i.exec(String(res.headers["content-type"] ?? ""))?.[1];
+  const headerCharset = /charset=["']?([\w-]+)/i.exec(String(res.headers["content-type"] ?? ""))?.[1];
+  // 헤더에 없으면 HTML 앞부분의 <meta charset>을 본다(EUC-KR 등).
+  const metaCharset = headerCharset
+    ? undefined
+    : /<meta[^>]+charset=["']?([\w-]+)/i.exec(buffer.subarray(0, 2048).toString("latin1"))?.[1];
   try {
-    return new TextDecoder(charset ?? "utf-8").decode(buffer);
+    return new TextDecoder(headerCharset ?? metaCharset ?? "utf-8").decode(buffer);
   } catch {
     return new TextDecoder("utf-8").decode(buffer);
   }

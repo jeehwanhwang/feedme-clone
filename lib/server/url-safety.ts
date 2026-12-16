@@ -46,6 +46,8 @@ export function isPrivateAddress(address: string): boolean {
     }
     const first = parseInt(addr.split(":")[0] || "0", 16);
     return (
+      first === 0x2002 || // 6to4: IPv4를 품는다
+      addr.startsWith("64:ff9b:") || // NAT64: IPv4를 품는다
       (first & 0xfe00) === 0xfc00 || // fc00::/7 고유 로컬
       (first & 0xffc0) === 0xfe80 || // fe80::/10 링크 로컬
       (first & 0xff00) === 0xff00 // 멀티캐스트

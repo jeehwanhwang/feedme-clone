@@ -71,15 +71,16 @@ export function ExportToolbar({ title, markdown, prompt, onPromptChange }: Props
 
   async function openIn(service: LlmService) {
     const target = planLlmHandoff(service, buildPayload(promptText, markdown));
-    // 사용자 클릭과 같은 틱에서 창을 먼저 연다(팝업 차단 방지).
-    window.open(target.url, "_blank", "noopener,noreferrer");
     if (target.mode === "link") {
+      window.open(target.url, "_blank", "noopener,noreferrer");
       toast.success(`${service}를 새 탭에서 열었습니다`, {
         description: "본문이 입력창에 채워져 있습니다.",
       });
       return;
     }
+    // 새 탭이 포커스를 가져가면 클립보드 쓰기가 거부되므로, 복사를 먼저 끝낸 뒤 연다.
     if (!(await writeClipboard(target.text))) return copyFailed();
+    window.open(target.url, "_blank", "noopener,noreferrer");
     toast("본문이 길어 클립보드에 복사했습니다", {
       icon: <ClipboardPasteIcon className="size-4" />,
       description: (

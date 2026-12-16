@@ -192,3 +192,14 @@ test("긴 본문은 전체를 클립보드에 복사하고 빈 새 채팅을 열
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(long.markdown));
   expect(toast).toHaveBeenCalledWith("본문이 길어 클립보드에 복사했습니다", expect.anything());
 });
+
+test("긴 본문은 클립보드 복사가 끝난 뒤에 새 채팅을 연다", async () => {
+  const long = { ...result, markdown: "긴 본문입니다. ".repeat(1500) };
+  mockApi(long);
+  const user = await convertWith();
+  let copied = false;
+  writeText.mockImplementation(async () => { copied = true; });
+  open.mockImplementation(() => expect(copied).toBe(true));
+  await user.click(screen.getByRole("button", { name: /Claude로 열기/ }));
+  await waitFor(() => expect(open).toHaveBeenCalledWith("https://claude.ai/new", "_blank", "noopener,noreferrer"));
+});
