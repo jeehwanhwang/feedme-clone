@@ -1,0 +1,693 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>Prototype · URL → Markdown</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied verbatim from app/globals.css ── */
+  :root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --radius: 0.625rem;
+    /* Geist (network font) replaced with a system stack */
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .sh-theme-dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ── product styles (shadcn/ui look, project tokens only) ── */
+  .app { display: flex; flex-direction: column; gap: 24px; font-size: 14px; line-height: 1.5; word-break: keep-all }
+  .app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px }
+  .brand-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: calc(var(--radius) * .8);
+    background: var(--primary); color: var(--primary-foreground); font: 600 12px var(--font-mono) }
+  .hero h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance }
+  .hero p { margin: 0; color: var(--muted-foreground); font-size: 15px }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px;
+    border-radius: calc(var(--radius) * .8); border: 1px solid transparent; font: 500 14px var(--font);
+    cursor: pointer; white-space: nowrap; transition: background .15s, opacity .15s }
+  .btn svg { width: 16px; height: 16px; flex: none }
+  .btn-default { background: var(--primary); color: var(--primary-foreground) }
+  .btn-default:hover { opacity: .9 }
+  .btn-outline { background: var(--background); color: var(--foreground); border-color: var(--border); box-shadow: 0 1px 2px oklch(0 0 0 / 5%) }
+  .btn-outline:hover, .btn-ghost:hover { background: var(--accent) }
+  .btn-ghost { background: transparent; color: var(--foreground) }
+  .btn-icon { width: 36px; padding: 0 }
+  .btn-sm { height: 32px; padding: 0 10px; font-size: 13px }
+  .btn[disabled] { opacity: .5; pointer-events: none }
+  .btn:focus-visible, .input:focus-visible, .chip:focus-visible { outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent); outline-offset: 1px }
+
+  .card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4);
+    box-shadow: 0 1px 2px oklch(0 0 0 / 5%) }
+  .card-body { padding: 20px }
+
+  .field { display: flex; flex-direction: column; gap: 8px }
+  .label { font-weight: 500; font-size: 14px }
+  .url-row { display: flex; gap: 8px }
+  .input-wrap { position: relative; flex: 1; min-width: 0 }
+  .input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) * .8);
+    background: transparent; color: var(--foreground); font: 14px var(--font); box-shadow: 0 1px 2px oklch(0 0 0 / 5%) }
+  .input::placeholder { color: var(--muted-foreground) }
+  .input-wrap .input { padding-right: 36px }
+  .input-clear { position: absolute; right: 2px; top: 2px; height: 32px; width: 32px; color: var(--muted-foreground) }
+  .input[aria-invalid="true"] { border-color: var(--destructive) }
+  .description { color: var(--muted-foreground); font-size: 13px }
+  .error-text { color: var(--destructive); font-size: 13px }
+
+  .alert { display: grid; grid-template-columns: 16px 1fr; gap: 2px 12px; padding: 12px 16px; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--card); font-size: 14px }
+  .alert svg { width: 16px; height: 16px; margin-top: 2px }
+  .alert-title { font-weight: 500 }
+  .alert-desc { grid-column: 2; color: var(--muted-foreground) }
+  .alert-actions { grid-column: 2; margin-top: 8px }
+  .alert-destructive { color: var(--destructive) }
+  .alert-destructive .alert-desc { color: color-mix(in oklch, var(--destructive) 85%, var(--foreground)) }
+
+  .result { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start }
+  .sh-vp-768 .result, .sh-vp-390 .result { grid-template-columns: 1fr }
+  @media (max-width: 760px) { .result { grid-template-columns: 1fr } }
+  .export { position: sticky; top: 56px; display: flex; flex-direction: column; gap: 16px }
+  .sh-vp-768 .export, .sh-vp-390 .export { position: static; order: -1 }
+  @media (max-width: 760px) { .export { position: static; order: -1 } }
+  .export h3, .section-title { margin: 0; font-size: 14px; font-weight: 600 }
+  .stack { display: flex; flex-direction: column; gap: 8px }
+  .row { display: flex; gap: 8px; flex-wrap: wrap }
+  .row > .btn { flex: 1 }
+  .separator { height: 1px; background: var(--border); border: 0; margin: 0 }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px }
+  .chip { height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--background);
+    color: var(--foreground); font: 13px var(--font); cursor: pointer }
+  .chip:hover { background: var(--accent) }
+  .chip[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary) }
+
+  .doc-head { padding: 20px 20px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px }
+  .doc-head h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted-foreground); font-size: 13px }
+  .meta .dot { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .6 }
+  .meta a { color: inherit; overflow-wrap: anywhere }
+  .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; background: var(--secondary);
+    color: var(--secondary-foreground); font-size: 12px; font-weight: 500 }
+
+  .prose { padding: 8px 20px 24px; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere }
+  .prose h2 { font-size: 19px; margin: 28px 0 8px; line-height: 1.35 }
+  .prose h3 { font-size: 16px; margin: 22px 0 6px }
+  .prose p { margin: 12px 0 }
+  .prose a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px }
+  .prose ul, .prose ol { padding-left: 22px; margin: 12px 0 }
+  .prose li { margin: 4px 0 }
+  .prose code { font: 0.88em var(--font-mono); background: var(--muted); padding: 1px 5px; border-radius: 4px }
+  .prose pre { background: var(--muted); padding: 14px 16px; border-radius: var(--radius); overflow-x: auto; font-size: 13px; line-height: 1.6 }
+  .prose pre code { background: none; padding: 0 }
+  .prose blockquote { margin: 16px 0; padding: 2px 16px; border-left: 3px solid var(--border); color: var(--muted-foreground) }
+  .prose table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 16px 0; display: block; overflow-x: auto }
+  .prose th, .prose td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; white-space: nowrap }
+  .prose th { background: var(--muted); font-weight: 600 }
+  .prose sup a { text-decoration: none; font-size: 12px }
+
+  .skeleton { background: var(--accent); border-radius: calc(var(--radius) * .8); animation: pulse 1.6s ease-in-out infinite }
+  @keyframes pulse { 50% { opacity: .5 } }
+  .spin { animation: spin 1s linear infinite } @keyframes spin { to { transform: rotate(360deg) } }
+
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 48px 24px;
+    border: 1px dashed var(--border); border-radius: calc(var(--radius) * 1.4); color: var(--muted-foreground) }
+  .empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius); background: var(--muted); color: var(--foreground) }
+  .empty-icon svg { width: 20px; height: 20px }
+  .empty h3 { margin: 0; color: var(--foreground); font-size: 16px; font-weight: 600 }
+  .empty p { margin: 0; max-width: 420px }
+  .examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px }
+
+  .toaster { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px)) }
+  .toast { display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; padding: 14px 16px; background: var(--popover); color: var(--popover-foreground);
+    border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px oklch(0 0 0 / 14%); font-size: 14px; animation: rise .2s ease-out }
+  .toast svg { width: 18px; height: 18px; margin-top: 1px }
+  .toast-title { font-weight: 500 }
+  .toast-desc { grid-column: 2; color: var(--muted-foreground); font-size: 13px }
+  .toast kbd { font: 12px var(--font-mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--muted); color: var(--foreground) }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px) } }
+
+  .sh-vp-390 .hero h1 { font-size: 23px }
+  .sh-vp-390 .url-row { flex-direction: column }
+  @media (max-width: 480px) { .url-row { flex-direction: column } .hero h1 { font-size: 23px } }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+  <section data-screen="converter" data-title="변환기"
+           data-states="변환 결과,긴 본문 결과,변환 중,잘못된 URL,가져오기 실패,추출 실패">
+    <div class="app">
+      <header class="app-header">
+        <div class="brand"><span class="brand-mark">M↓</span>feedme</div>
+        <button class="btn btn-ghost btn-icon" id="themeToggle" data-component="Button" aria-label="다크 모드로 전환">
+          <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="i-sun" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </header>
+
+      <div class="hero">
+        <h1>웹 페이지를 Markdown으로 바꿔 AI에게 바로 넘기세요</h1>
+        <p>광고와 메뉴는 걷어내고 본문만 남깁니다.</p>
+      </div>
+
+      <form class="card card-body field" id="urlForm" data-component="Card" novalidate>
+        <label class="label" for="url">웹 페이지 URL</label>
+        <div class="url-row">
+          <div class="input-wrap" data-component="InputGroup">
+            <input class="input" id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://" data-component="Input">
+            <button type="button" class="btn btn-ghost btn-icon input-clear" id="clearBtn" aria-label="지우기" hidden data-component="InputGroupButton">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <button class="btn btn-default" id="convertBtn" type="submit" data-component="Button">
+            <svg class="spin" id="convertSpin" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
+            <span id="convertLabel">Convert to Markdown</span>
+          </button>
+        </div>
+        <p class="error-text" data-when="잘못된 URL">http:// 또는 https://로 시작하는 주소를 입력해 주세요.</p>
+      </form>
+
+      <!-- Default: empty -->
+      <div class="empty" data-when="Default" data-component="Empty">
+        <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div>
+        <h3>변환할 페이지 주소를 붙여넣으세요</h3>
+        <p>뉴스 기사, 블로그 글, 문서 페이지처럼 본문이 있는 공개 페이지에서 잘 동작합니다.</p>
+        <div class="examples">
+          <button class="chip" data-example="short">예시: 기술 블로그 글</button>
+          <button class="chip" data-example="long">예시: 위키백과 문서</button>
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div class="result" data-when="변환 중" aria-busy="true">
+        <div class="card" data-component="Card">
+          <div class="doc-head">
+            <div class="skeleton" style="height:26px;width:78%"></div>
+            <div class="skeleton" style="height:14px;width:40%"></div>
+          </div>
+          <div class="prose" style="display:flex;flex-direction:column;gap:10px;padding-top:20px">
+            <div class="skeleton" style="height:14px"></div><div class="skeleton" style="height:14px;width:94%"></div>
+            <div class="skeleton" style="height:14px;width:88%"></div><div class="skeleton" style="height:14px;width:60%"></div>
+            <div class="skeleton" style="height:20px;width:45%;margin-top:14px"></div>
+            <div class="skeleton" style="height:14px"></div><div class="skeleton" style="height:14px;width:91%"></div>
+          </div>
+        </div>
+        <div class="card card-body export" data-component="Card">
+          <div class="skeleton" style="height:16px;width:40%"></div>
+          <div class="skeleton" style="height:36px"></div>
+          <div class="skeleton" style="height:36px"></div>
+        </div>
+      </div>
+
+      <!-- Errors -->
+      <div class="alert alert-destructive" role="alert" data-when="가져오기 실패" data-component="Alert">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+        <div class="alert-title">페이지를 가져오지 못했습니다</div>
+        <div class="alert-desc">주소가 맞는지 확인해 주세요. 로그인이 필요한 페이지나 접근을 막아 둔 사이트는 변환할 수 없습니다.</div>
+        <div class="alert-actions"><button class="btn btn-outline btn-sm retry" data-component="Button">다시 시도</button></div>
+      </div>
+      <div class="alert alert-destructive" role="alert" data-when="추출 실패" data-component="Alert">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+        <div class="alert-title">본문을 찾지 못했습니다</div>
+        <div class="alert-desc">페이지는 열렸지만 읽을 만한 본문이 없습니다. 자바스크립트로만 내용을 그리는 페이지일 수 있습니다.</div>
+        <div class="alert-actions"><button class="btn btn-outline btn-sm retry" data-component="Button">다시 시도</button></div>
+      </div>
+
+      <!-- Result -->
+      <div class="result" data-when="변환 결과,긴 본문 결과">
+        <article class="card" data-component="Card">
+          <!-- short article -->
+          <div data-when="변환 결과">
+            <header class="doc-head">
+              <h2>React 서버 컴포넌트, 1년 동안 프로덕션에서 써 보고 남기는 기록</h2>
+              <div class="meta">
+                <span>박서연</span><span class="dot"></span>
+                <span>tech.minjun.dev</span><span class="dot"></span>
+                <span>2026년 11월 28일</span>
+              </div>
+            </header>
+            <div class="prose" data-component="new:MarkdownView">
+              <p>작년 이맘때 사내 관리 도구를 Next.js App Router로 옮기면서 <strong>React 서버 컴포넌트</strong>(RSC)를 본격적으로 쓰기 시작했습니다. 1년이 지난 지금, 처음 기대했던 것과 실제로 얻은 것을 정리해 봅니다.</p>
+              <h2>기대한 것</h2>
+              <ul>
+                <li>클라이언트 번들 크기 감소</li>
+                <li>데이터 패칭 코드를 컴포넌트 옆에 두기</li>
+                <li><code>useEffect</code> 기반 로딩 상태 줄이기</li>
+              </ul>
+              <h2>실제로 얻은 것</h2>
+              <p>번들은 첫 진입 기준 <strong>412KB → 187KB</strong>로 줄었습니다. 다만 절반은 RSC보다 차트 라이브러리를 지연 로딩한 덕이었습니다.</p>
+              <table>
+                <thead><tr><th>지표</th><th>전환 전</th><th>전환 후</th></tr></thead>
+                <tbody><tr><td>JS 번들(첫 진입)</td><td>412KB</td><td>187KB</td></tr>
+                <tr><td>LCP(p75)</td><td>2.9초</td><td>1.7초</td></tr>
+                <tr><td>로딩 스피너 개수</td><td>23개</td><td>6개</td></tr></tbody>
+              </table>
+              <blockquote>서버 컴포넌트는 성능 도구라기보다 "데이터를 어디서 읽을지"를 다시 묻게 만드는 도구였습니다.</blockquote>
+              <h2>예상하지 못한 비용</h2>
+              <p>가장 헷갈렸던 건 경계였습니다. 어떤 컴포넌트에 <code>"use client"</code>를 붙이는 순간 그 아래 트리 전체가 클라이언트로 넘어갑니다.</p>
+              <pre><code>// app/orders/page.tsx
+export default async function Page() {
+  const orders = await getOrders();
+  return &lt;OrderTable rows={orders} /&gt;;
+}</code></pre>
+              <p>자세한 규칙은 <a href="#converter">공식 문서의 Server and Client Components</a>를 참고하세요.</p>
+            </div>
+          </div>
+          <!-- long article, no author -->
+          <div data-when="긴 본문 결과">
+            <header class="doc-head">
+              <h2>마크다운</h2>
+              <div class="meta">
+                <span>ko.wikipedia.org</span><span class="dot"></span>
+                <span>최종 수정 2026년 12월 3일</span>
+              </div>
+            </header>
+            <div class="prose" data-component="new:MarkdownView" id="longProse">
+              <p><strong>마크다운</strong>(Markdown)은 일반 텍스트 기반의 경량 마크업 언어다.<sup><a href="#converter">[1]</a></sup> 일반 텍스트로 서식이 있는 문서를 작성하는 데 쓰이며, 일반 마크업 언어에 비해 문법이 쉽고 간단한 것이 특징이다. HTML과 리치 텍스트(RTF) 등 서식 문서로 쉽게 변환되기 때문에 응용 소프트웨어와 함께 배포되는 README 파일이나 온라인 게시물 등에 많이 사용된다.</p>
+              <h2>역사</h2>
+              <p>2004년 존 그루버가 애런 스워츠와 함께 만들었다. 이메일에서 쓰던 일반 텍스트 서식 관례를 바탕으로, 읽기 쉽고 쓰기 쉬운 문서 형식을 목표로 했다.</p>
+            </div>
+          </div>
+        </article>
+
+        <aside class="card card-body export" aria-label="내보내기" data-component="Card">
+          <div class="stack">
+            <h3>내보내기</h3>
+            <div class="row">
+              <button class="btn btn-outline" id="copyBtn" data-component="Button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>복사하기</button>
+              <button class="btn btn-outline" id="downloadBtn" data-component="Button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>.md 다운로드</button>
+            </div>
+          </div>
+          <hr class="separator">
+          <div class="stack">
+            <h3>AI에게 보내기</h3>
+            <p class="description" style="margin:0">프롬프트를 고르면 본문 앞에 붙여서 보냅니다. 복사하기에도 함께 붙습니다.</p>
+            <div class="chips" role="group" aria-label="프롬프트" data-component="ToggleGroup">
+              <button class="chip" aria-pressed="false" data-prompt="요약해줘">요약해줘</button>
+              <button class="chip" aria-pressed="false" data-prompt="한국어로 번역해줘">한국어로 번역해줘</button>
+              <button class="chip" aria-pressed="false" data-prompt="쉽게 설명해줘">쉽게 설명해줘</button>
+              <button class="chip" aria-pressed="false" data-prompt="custom">직접 입력</button>
+            </div>
+            <input class="input" id="customPrompt" hidden placeholder="예: 핵심 주장 3가지와 반론을 정리해줘" aria-label="직접 입력한 프롬프트" data-component="Input">
+            <div class="stack" style="margin-top:4px">
+              <button class="btn btn-default llm" data-llm="ChatGPT" data-component="Button">ChatGPT로 열기
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
+              <button class="btn btn-default llm" data-llm="Claude" data-component="Button">Claude로 열기
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <div class="toaster" id="toaster" aria-live="polite" data-component="Sonner"></div>
+  </section>
+</main>
+
+
+<script>
+  /* build the long article body (dummy, realistic sections) */
+  (() => {
+    const sections = [
+      ['문법', '마크다운 문법은 제목, 강조, 목록, 링크, 이미지, 인용, 코드 등 문서 작성에 자주 쓰이는 요소를 기호 몇 개로 표현한다. 예를 들어 줄 앞에 샵(#)을 붙이면 제목이 되고, 별표 두 개로 감싸면 굵은 글씨가 된다.'],
+      ['제목', '샵 기호의 개수로 제목의 단계를 나타낸다. 샵 하나는 가장 큰 제목, 여섯 개는 가장 작은 제목이다. 일부 구현은 밑줄처럼 등호나 하이픈을 아래 줄에 긋는 방식도 지원한다.'],
+      ['목록', '하이픈, 별표, 더하기 기호로 순서 없는 목록을, 숫자와 마침표로 순서 있는 목록을 만든다. 들여쓰기로 하위 목록을 표현할 수 있지만, 들여쓰기 칸 수는 구현마다 다르게 해석되기도 한다.'],
+      ['표준화', '원래의 마크다운 명세는 모호한 부분이 많아 구현마다 결과가 달랐다. 2014년 여러 개발자가 모여 이를 엄밀하게 정의한 CommonMark를 발표했고, 이후 GitHub Flavored Markdown 등 많은 변형이 CommonMark를 바탕으로 확장되었다.'],
+      ['확장 문법', '표, 각주, 작업 목록, 취소선, 수식 등은 원래 명세에 없던 기능으로, 각 서비스가 필요에 따라 추가했다. 그래서 같은 문서도 어디에서 보느냐에 따라 다르게 표시될 수 있다.'],
+      ['활용', '소프트웨어 문서, 정적 사이트 생성기, 메모 앱, 채팅 서비스, 대규모 언어 모델의 입출력 형식 등에서 널리 쓰인다. 구조를 유지하면서도 사람이 그대로 읽을 수 있다는 점이 장점으로 꼽힌다.'],
+      ['비판', '서식이 복잡해질수록 기호가 늘어 원문의 가독성이 떨어지고, 구현 간 차이 때문에 이식성이 기대보다 낮다는 지적이 있다.'],
+      ['같이 보기', '경량 마크업 언어, reStructuredText, AsciiDoc, 위키 문법, HTML'],
+    ];
+    const el = document.getElementById('longProse');
+    let html = '';
+    for (let round = 0; round < 3; round++) sections.forEach(([h, p]) => {
+      if (round > 0 && h === '같이 보기') return;
+      html += `<h2>${round ? h + ' (' + ['', '세부', '사례'][round] + ')' : h}</h2><p>${p} ${p}</p>`;
+    });
+    el.insertAdjacentHTML('beforeend', html);
+  })();
+</script>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
+
+<script>
+  /* ── product interactions (dummy, no network) ── */
+  const $ = s => document.querySelector(s);
+  const urlInput = $('#url'), clearBtn = $('#clearBtn'), convertBtn = $('#convertBtn');
+  const chips = [...document.querySelectorAll('[data-prompt]')];
+  const customPrompt = $('#customPrompt');
+  const URLS = {
+    short: 'https://tech.minjun.dev/posts/react-server-components-one-year-retrospective',
+    long: 'https://ko.wikipedia.org/wiki/마크다운',
+  };
+  const LINK_LIMIT = 8000; // assumption from spec
+  let timer = null;
+
+  function setUrl(v) { urlInput.value = v; syncClear(); }
+  function syncClear() { clearBtn.hidden = !urlInput.value; }
+  function state() { return prototypeShell.getState(); }
+  function go(name) {
+    prototypeShell.setState(name);
+    urlInput.setAttribute('aria-invalid', name === '잘못된 URL');
+    const loading = name === '변환 중';
+    convertBtn.disabled = loading;
+    $('#convertSpin').hidden = !loading;
+    $('#convertLabel').textContent = loading ? 'Converting…' : 'Convert to Markdown';
+  }
+
+  // presets chosen from the review bar: fill matching input
+  stateSelect.addEventListener('change', () => {
+    clearTimeout(timer);
+    const s = stateSelect.value;
+    if (s === 'Default') { resetAll(); return; }
+    if (s === '긴 본문 결과') setUrl(URLS.long);
+    else if (s === '잘못된 URL') setUrl('tech.minjun.dev 글 링크');
+    else if (s === '가져오기 실패') setUrl('https://intranet.example.co.kr/wiki/onboarding');
+    else if (s === '추출 실패') setUrl('https://app.figma.com/files/recent');
+    else setUrl(URLS.short);
+    go(s);
+  });
+
+  urlInput.addEventListener('input', () => { syncClear(); if (state() === '잘못된 URL') go('Default'); });
+
+  function resetAll() {
+    clearTimeout(timer);
+    setUrl('');
+    chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+    customPrompt.value = ''; customPrompt.hidden = true;
+    go('Default');
+    urlInput.focus();
+  }
+  clearBtn.onclick = resetAll;
+
+  function convert() {
+    const v = urlInput.value.trim();
+    if (!/^https?:\/\/\S+\.\S+/.test(v)) { go('잘못된 URL'); return; }
+    go('변환 중');
+    timer = setTimeout(() => {
+      if (/wikipedia/.test(v)) go('긴 본문 결과');
+      else if (/intranet|localhost|login/.test(v)) go('가져오기 실패');
+      else if (/figma|app\./.test(v)) go('추출 실패');
+      else go('변환 결과');
+    }, 1100);
+  }
+  $('#urlForm').onsubmit = e => { e.preventDefault(); convert(); };
+  document.querySelectorAll('.retry').forEach(b => b.onclick = convert);
+  document.querySelectorAll('[data-example]').forEach(b => b.onclick = () => { setUrl(URLS[b.dataset.example]); convert(); });
+
+  chips.forEach(c => c.onclick = () => {
+    const on = c.getAttribute('aria-pressed') !== 'true';
+    chips.forEach(x => x.setAttribute('aria-pressed', 'false'));
+    c.setAttribute('aria-pressed', String(on));
+    const custom = on && c.dataset.prompt === 'custom';
+    customPrompt.hidden = !custom;
+    if (custom) customPrompt.focus();
+  });
+
+  function selectedPrompt() {
+    const c = chips.find(x => x.getAttribute('aria-pressed') === 'true');
+    if (!c) return '';
+    return c.dataset.prompt === 'custom' ? customPrompt.value.trim() : c.dataset.prompt;
+  }
+
+  const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>';
+  const ICON_CLIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>';
+  function toast(title, desc, icon = ICON_OK, ms = 3200) {
+    const t = document.createElement('div');
+    t.className = 'toast'; t.setAttribute('role', 'status');
+    t.innerHTML = icon + `<div class="toast-title">${title}</div>` + (desc ? `<div class="toast-desc">${desc}</div>` : '');
+    $('#toaster').append(t);
+    setTimeout(() => t.remove(), ms);
+  }
+
+  $('#copyBtn').onclick = () => {
+    const p = selectedPrompt();
+    toast('Markdown을 복사했습니다', p ? `프롬프트 "${p}"를 앞에 붙였습니다.` : '');
+  };
+  $('#downloadBtn').onclick = () => {
+    const name = state() === '긴 본문 결과' ? '마크다운.md' : 'react-서버-컴포넌트-1년-동안-프로덕션에서-써-보고-남기는-기록.md';
+    toast('파일을 내려받았습니다', name);
+  };
+  document.querySelectorAll('.llm').forEach(b => b.onclick = () => {
+    const llm = b.dataset.llm;
+    const long = state() === '긴 본문 결과';
+    if (!long) {
+      toast(`${llm}를 새 탭에서 열었습니다`, '본문이 입력창에 채워져 있습니다.');
+    } else {
+      toast('본문이 길어 클립보드에 복사했습니다',
+        `${llm} 새 채팅이 열리면 <kbd>Ctrl</kbd> + <kbd>V</kbd>로 붙여넣으세요.`, ICON_CLIP, 7000);
+    }
+  });
+
+  // product dark-mode toggle drives the same theme as the review bar
+  const themeToggle = $('#themeToggle');
+  themeToggle.onclick = () => themeBtns.find(b => b.dataset.theme === (document.body.classList.contains('sh-theme-dark') ? 'light' : 'dark')).click();
+  new MutationObserver(() => {
+    const d = document.body.classList.contains('sh-theme-dark');
+    themeToggle.querySelector('.i-moon').hidden = d;
+    themeToggle.querySelector('.i-sun').hidden = !d;
+    themeToggle.setAttribute('aria-label', d ? '라이트 모드로 전환' : '다크 모드로 전환');
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  syncClear();
+</script>
