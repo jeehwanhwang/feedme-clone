@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRightIcon, ClipboardPasteIcon, CopyIcon, DownloadIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,8 @@ type Props = {
   markdown: string;
   prompt: PromptState;
   onPromptChange: (next: PromptState) => void;
+  /** .md 다운로드 옆에 놓을 추가 버튼(예: 저장). */
+  extra?: ReactNode;
 };
 
 /** 선택한 프롬프트의 실제 문구. 선택하지 않았거나 직접 입력이 비었으면 빈 문자열. */
@@ -45,7 +48,7 @@ const copyFailed = () =>
     description: "브라우저가 복사를 막았습니다. 아래 본문을 직접 선택해 복사해 주세요.",
   });
 
-export function ExportToolbar({ title, markdown, prompt, onPromptChange }: Props) {
+export function ExportToolbar({ title, markdown, prompt, onPromptChange, extra }: Props) {
   const promptText = resolvePrompt(prompt);
 
   async function copy() {
@@ -108,6 +111,7 @@ export function ExportToolbar({ title, markdown, prompt, onPromptChange }: Props
           <DownloadIcon />
           .md 다운로드
         </Button>
+        {extra}
         <span className="hidden flex-1 sm:block" />
         <div className="flex w-full gap-2 sm:w-auto">
           {(["ChatGPT", "Claude"] as const).map((service) => (

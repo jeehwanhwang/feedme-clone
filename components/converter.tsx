@@ -1,17 +1,17 @@
 "use client";
 
 import { CircleAlertIcon, Link2Icon, Loader2Icon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { ExportToolbar, type PromptState } from "@/components/export-toolbar";
-import { MarkdownView } from "@/components/markdown-view";
+import { ArticleCard, articleMeta } from "@/components/article-card";
+import type { PromptState } from "@/components/export-toolbar";
+import { SaveButton } from "@/components/save-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatPublished } from "@/lib/export";
 import { parseHttpUrl } from "@/lib/parse-url";
 
 type Result = { title: string; author: string; domain: string; published: string; markdown: string };
@@ -19,7 +19,7 @@ type ErrorKind = "invalid_url" | "fetch_failed" | "extract_failed";
 type View =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "result"; result: Result }
+  | { status: "result"; result: Result; url: string; seq: number }
   | { status: "error"; kind: ErrorKind };
 
 const EXAMPLES = [
@@ -38,27 +38,45 @@ const ERROR_COPY: Record<Exclude<ErrorKind, "invalid_url">, { title: string; des
   },
 };
 
+function initialView(initialUrl?: string): View {
+  if (!initialUrl) return { status: "idle" };
+  return parseHttpUrl(initialUrl) ? { status: "loading" } : { status: "error", kind: "invalid_url" };
+}
+
 const EMPTY_PROMPT: PromptState = { selected: null, custom: "" };
 
-export function Converter() {
-  const [url, setUrl] = useState("");
-  const [view, setView] = useState<View>({ status: "idle" });
+type ConverterProps = {
+  signedIn?: boolean;
+  /** 로그인 뒤 복원할 URL. 있으면 입력창에 채우고 마운트 때 한 번 변환한다. */
+  initialUrl?: string;
+};
+
+export function Converter({ signedIn = false, initialUrl }: ConverterProps) {
+  const [url, setUrl] = useState(initialUrl ?? "");
+  const [view, setView] = useState<View>(initialView(initialUrl));
   const [prompt, setPrompt] = useState<PromptState>(EMPTY_PROMPT);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const seqRef = useRef(0);
 
   const loading = view.status === "loading";
   const invalid = view.status === "error" && view.kind === "invalid_url";
 
-  async function convert(target: string = url) {
+  function convert(target: string = url) {
     abortRef.current?.abort();
     if (!parseHttpUrl(target)) {
       setView({ status: "error", kind: "invalid_url" });
       return;
     }
+    setView({ status: "loading" });
+    void request(target);
+  }
+
+  /** 화면 상태를 이미 loading으로 둔 채 변환 요청만 보낸다. */
+  async function request(target: string) {
+    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setView({ status: "loading" });
     try {
       const res = await fetch("/api/convert", {
         method: "POST",
@@ -68,13 +86,20 @@ export function Converter() {
       });
       const data = await res.json();
       if (controller.signal.aborted) return;
-      if (res.ok) setView({ status: "result", result: data as Result });
+      if (res.ok) setView({ status: "result", result: data as Result, url: target.trim(), seq: ++seqRef.current });
       else setView({ status: "error", kind: (data?.error as ErrorKind) ?? "fetch_failed" });
     } catch {
       if (controller.signal.aborted) return;
       setView({ status: "error", kind: "fetch_failed" });
     }
   }
+
+  useEffect(() => {
+    // 처음 화면 상태가 이미 loading이므로 요청만 보낸다.
+    if (initialUrl && parseHttpUrl(initialUrl)) void request(initialUrl);
+    // 마운트 때 한 번만 복원한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function reset() {
     abortRef.current?.abort();
@@ -92,7 +117,7 @@ export function Converter() {
           className="flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void convert();
+            convert();
           }}
         >
           <label htmlFor="url" className="text-sm font-medium">
@@ -154,7 +179,7 @@ export function Converter() {
                 className="rounded-full"
                 onClick={() => {
                   setUrl(ex.url);
-                  void convert(ex.url);
+                  convert(ex.url);
                 }}
               >
                 {ex.label}
@@ -172,7 +197,7 @@ export function Converter() {
           <AlertTitle>{ERROR_COPY[view.kind].title}</AlertTitle>
           <AlertDescription>{ERROR_COPY[view.kind].description}</AlertDescription>
           <div className="col-start-2 mt-2">
-            <Button variant="outline" size="sm" onClick={() => void convert()}>
+            <Button variant="outline" size="sm" onClick={() => convert()}>
               다시 시도
             </Button>
           </div>
@@ -180,30 +205,14 @@ export function Converter() {
       )}
 
       {view.status === "result" && (
-        <Card className="gap-0 overflow-visible p-0">
-          <header className="flex flex-col gap-2 rounded-t-xl border-b px-5 pt-5 pb-4">
-            <h2 className="font-heading text-[1.375rem] leading-snug font-semibold tracking-tight text-balance">
-              {view.result.title}
-            </h2>
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground">
-              {[view.result.author, view.result.domain, formatPublished(view.result.published)]
-                .filter(Boolean)
-                .map((part, i) => (
-                  <span key={i} className="flex items-center gap-2">
-                    {i > 0 && <span aria-hidden className="size-[3px] rounded-full bg-current opacity-60" />}
-                    {part}
-                  </span>
-                ))}
-            </p>
-          </header>
-          <ExportToolbar
-            title={view.result.title}
-            markdown={view.result.markdown}
-            prompt={prompt}
-            onPromptChange={setPrompt}
-          />
-          <MarkdownView markdown={view.result.markdown} />
-        </Card>
+        <ArticleCard
+          title={view.result.title}
+          meta={articleMeta(view.result)}
+          markdown={view.result.markdown}
+          prompt={prompt}
+          onPromptChange={setPrompt}
+          toolbarExtra={<SaveButton key={view.seq} signedIn={signedIn} article={{ ...view.result, url: view.url }} />}
+        />
       )}
     </div>
   );
