@@ -2,9 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // 이 경로만 로그인한 사용자에게 열려 있다.
-const PROTECTED_PATHS = ["/settings"];
+const PROTECTED_PATHS = ["/settings", "/saved"];
 
-function isProtected(pathname: string) {
+export function isProtected(pathname: string) {
   return PROTECTED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
