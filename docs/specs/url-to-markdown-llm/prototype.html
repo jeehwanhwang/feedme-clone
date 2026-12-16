@@ -200,12 +200,25 @@
   .alert-destructive { color: var(--destructive) }
   .alert-destructive .alert-desc { color: color-mix(in oklch, var(--destructive) 85%, var(--foreground)) }
 
-  .result { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start }
-  .sh-vp-768 .result, .sh-vp-390 .result { grid-template-columns: 1fr }
-  @media (max-width: 760px) { .result { grid-template-columns: 1fr } }
-  .export { position: sticky; top: 56px; display: flex; flex-direction: column; gap: 16px }
-  .sh-vp-768 .export, .sh-vp-390 .export { position: static; order: -1 }
-  @media (max-width: 760px) { .export { position: static; order: -1 } }
+  /* export toolbar: sticky under the review bar (inside the frame at 390) */
+  :root { --bar-h: 40px }
+  .toolbar { position: sticky; top: var(--bar-h); z-index: 5; display: flex; flex-direction: column; gap: 10px; padding: 12px 20px;
+    background: color-mix(in oklch, var(--card) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border) }
+  .sh-vp-390 .toolbar { top: -16px }
+  .toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+  .toolbar-row .grow { flex: 1 }
+  .toolbar .input { max-width: 360px }
+  .btn-llm { min-width: 0 }
+  .sh-vp-390 .toolbar .input { max-width: none }
+  .sh-vp-390 .toolbar-row .grow { flex-basis: 100%; height: 0 }
+  .sh-vp-390 .toolbar-row .btn-llm { flex: 1 }
+  .sh-vp-390 .toolbar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 100% }
+  .sh-vp-390 .toolbar .chip { flex: none }
+  @media (max-width: 640px) {
+    .toolbar .input { max-width: none }
+    .toolbar-row .grow { flex-basis: 100%; height: 0 } .toolbar-row .btn-llm { flex: 1 }
+    .toolbar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 100% } .toolbar .chip { flex: none }
+  }
   .export h3, .section-title { margin: 0; font-size: 14px; font-weight: 600 }
   .stack { display: flex; flex-direction: column; gap: 8px }
   .row { display: flex; gap: 8px; flex-wrap: wrap }
@@ -325,25 +338,25 @@
       </div>
 
       <!-- Loading -->
-      <div class="result" data-when="변환 중" aria-busy="true">
-        <div class="card" data-component="Card">
-          <div class="doc-head">
-            <div class="skeleton" style="height:26px;width:78%"></div>
-            <div class="skeleton" style="height:14px;width:40%"></div>
-          </div>
-          <div class="prose" style="display:flex;flex-direction:column;gap:10px;padding-top:20px">
-            <div class="skeleton" style="height:14px"></div><div class="skeleton" style="height:14px;width:94%"></div>
-            <div class="skeleton" style="height:14px;width:88%"></div><div class="skeleton" style="height:14px;width:60%"></div>
-            <div class="skeleton" style="height:20px;width:45%;margin-top:14px"></div>
-            <div class="skeleton" style="height:14px"></div><div class="skeleton" style="height:14px;width:91%"></div>
+      <article class="card" data-when="변환 중" aria-busy="true" data-component="Card">
+        <div class="doc-head">
+          <div class="skeleton" style="height:26px;width:78%"></div>
+          <div class="skeleton" style="height:14px;width:40%"></div>
+        </div>
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <div class="skeleton" style="height:32px;width:96px"></div><div class="skeleton" style="height:32px;width:120px"></div>
+            <span class="grow"></span>
+            <div class="skeleton" style="height:32px;width:130px"></div><div class="skeleton" style="height:32px;width:120px"></div>
           </div>
         </div>
-        <div class="card card-body export" data-component="Card">
-          <div class="skeleton" style="height:16px;width:40%"></div>
-          <div class="skeleton" style="height:36px"></div>
-          <div class="skeleton" style="height:36px"></div>
+        <div class="prose" style="display:flex;flex-direction:column;gap:10px;padding-top:20px">
+          <div class="skeleton" style="height:14px"></div><div class="skeleton" style="height:14px;width:94%"></div>
+          <div class="skeleton" style="height:14px;width:88%"></div><div class="skeleton" style="height:14px;width:60%"></div>
+          <div class="skeleton" style="height:20px;width:45%;margin-top:14px"></div>
+          <div class="skeleton" style="height:14px"></div><div class="skeleton" style="height:14px;width:91%"></div>
         </div>
-      </div>
+      </article>
 
       <!-- Errors -->
       <div class="alert alert-destructive" role="alert" data-when="가져오기 실패" data-component="Alert">
@@ -359,11 +372,9 @@
         <div class="alert-actions"><button class="btn btn-outline btn-sm retry" data-component="Button">다시 시도</button></div>
       </div>
 
-      <!-- Result -->
-      <div class="result" data-when="변환 결과,긴 본문 결과">
-        <article class="card" data-component="Card">
-          <!-- short article -->
-          <div data-when="변환 결과">
+      <!-- Result: export toolbar sits between the header and the body -->
+      <article class="card" data-when="변환 결과,긴 본문 결과" data-component="Card">
+        <div data-when="변환 결과">
             <header class="doc-head">
               <h2>React 서버 컴포넌트, 1년 동안 프로덕션에서 써 보고 남기는 기록</h2>
               <div class="meta">
@@ -372,6 +383,39 @@
                 <span>2026년 11월 28일</span>
               </div>
             </header>
+        </div>
+        <div data-when="긴 본문 결과">
+            <header class="doc-head">
+              <h2>마크다운</h2>
+              <div class="meta">
+                <span>ko.wikipedia.org</span><span class="dot"></span>
+                <span>최종 수정 2026년 12월 3일</span>
+              </div>
+            </header>
+        </div>
+        <div class="toolbar" aria-label="내보내기" data-component="new:ExportToolbar">
+          <div class="toolbar-row">
+              <button class="btn btn-outline btn-sm" id="copyBtn" data-component="Button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>복사하기</button>
+              <button class="btn btn-outline btn-sm" id="downloadBtn" data-component="Button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>.md 다운로드</button>
+            <span class="grow"></span>
+              <button class="btn btn-default btn-sm btn-llm llm" data-llm="ChatGPT" data-component="Button">ChatGPT로 열기
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
+              <button class="btn btn-default btn-sm btn-llm llm" data-llm="Claude" data-component="Button">Claude로 열기
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
+          </div>
+          <div class="toolbar-row">
+            <div class="chips" role="group" aria-label="프롬프트" data-component="ToggleGroup">
+              <button class="chip" aria-pressed="false" data-prompt="요약해줘">요약해줘</button>
+              <button class="chip" aria-pressed="false" data-prompt="한국어로 번역해줘">한국어로 번역해줘</button>
+              <button class="chip" aria-pressed="false" data-prompt="쉽게 설명해줘">쉽게 설명해줘</button>
+              <button class="chip" aria-pressed="false" data-prompt="custom">직접 입력</button>
+            </div>
+            <input class="input" id="customPrompt" hidden placeholder="예: 핵심 주장 3가지와 반론을 정리해줘" aria-label="직접 입력한 프롬프트" data-component="Input">
+          </div>
+        </div>
+        <div data-when="변환 결과">
             <div class="prose" data-component="new:MarkdownView">
               <p>작년 이맘때 사내 관리 도구를 Next.js App Router로 옮기면서 <strong>React 서버 컴포넌트</strong>(RSC)를 본격적으로 쓰기 시작했습니다. 1년이 지난 지금, 처음 기대했던 것과 실제로 얻은 것을 정리해 봅니다.</p>
               <h2>기대한 것</h2>
@@ -398,54 +442,15 @@ export default async function Page() {
 }</code></pre>
               <p>자세한 규칙은 <a href="#converter">공식 문서의 Server and Client Components</a>를 참고하세요.</p>
             </div>
-          </div>
-          <!-- long article, no author -->
-          <div data-when="긴 본문 결과">
-            <header class="doc-head">
-              <h2>마크다운</h2>
-              <div class="meta">
-                <span>ko.wikipedia.org</span><span class="dot"></span>
-                <span>최종 수정 2026년 12월 3일</span>
-              </div>
-            </header>
+        </div>
+        <div data-when="긴 본문 결과">
             <div class="prose" data-component="new:MarkdownView" id="longProse">
               <p><strong>마크다운</strong>(Markdown)은 일반 텍스트 기반의 경량 마크업 언어다.<sup><a href="#converter">[1]</a></sup> 일반 텍스트로 서식이 있는 문서를 작성하는 데 쓰이며, 일반 마크업 언어에 비해 문법이 쉽고 간단한 것이 특징이다. HTML과 리치 텍스트(RTF) 등 서식 문서로 쉽게 변환되기 때문에 응용 소프트웨어와 함께 배포되는 README 파일이나 온라인 게시물 등에 많이 사용된다.</p>
               <h2>역사</h2>
               <p>2004년 존 그루버가 애런 스워츠와 함께 만들었다. 이메일에서 쓰던 일반 텍스트 서식 관례를 바탕으로, 읽기 쉽고 쓰기 쉬운 문서 형식을 목표로 했다.</p>
             </div>
-          </div>
-        </article>
-
-        <aside class="card card-body export" aria-label="내보내기" data-component="Card">
-          <div class="stack">
-            <h3>내보내기</h3>
-            <div class="row">
-              <button class="btn btn-outline" id="copyBtn" data-component="Button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>복사하기</button>
-              <button class="btn btn-outline" id="downloadBtn" data-component="Button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>.md 다운로드</button>
-            </div>
-          </div>
-          <hr class="separator">
-          <div class="stack">
-            <h3>AI에게 보내기</h3>
-            <p class="description" style="margin:0">프롬프트를 고르면 본문 앞에 붙여서 보냅니다. 복사하기에도 함께 붙습니다.</p>
-            <div class="chips" role="group" aria-label="프롬프트" data-component="ToggleGroup">
-              <button class="chip" aria-pressed="false" data-prompt="요약해줘">요약해줘</button>
-              <button class="chip" aria-pressed="false" data-prompt="한국어로 번역해줘">한국어로 번역해줘</button>
-              <button class="chip" aria-pressed="false" data-prompt="쉽게 설명해줘">쉽게 설명해줘</button>
-              <button class="chip" aria-pressed="false" data-prompt="custom">직접 입력</button>
-            </div>
-            <input class="input" id="customPrompt" hidden placeholder="예: 핵심 주장 3가지와 반론을 정리해줘" aria-label="직접 입력한 프롬프트" data-component="Input">
-            <div class="stack" style="margin-top:4px">
-              <button class="btn btn-default llm" data-llm="ChatGPT" data-component="Button">ChatGPT로 열기
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
-              <button class="btn btn-default llm" data-llm="Claude" data-component="Button">Claude로 열기
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
-            </div>
-          </div>
-        </aside>
-      </div>
+        </div>
+      </article>
     </div>
     <div class="toaster" id="toaster" aria-live="polite" data-component="Sonner"></div>
   </section>
@@ -572,6 +577,8 @@ export default async function Page() {
 
 <script>
   /* ── product interactions (dummy, no network) ── */
+  const setBarH = () => document.documentElement.style.setProperty('--bar-h', document.querySelector('.sh-bar').offsetHeight + 'px');
+  setBarH(); addEventListener('resize', setBarH);
   const $ = s => document.querySelector(s);
   const urlInput = $('#url'), clearBtn = $('#clearBtn'), convertBtn = $('#convertBtn');
   const chips = [...document.querySelectorAll('[data-prompt]')];
